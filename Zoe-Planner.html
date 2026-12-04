@@ -420,6 +420,23 @@
     }
     .opt.on { border-color: var(--accent); font-weight: 700; }
     .fine { color: var(--ink-soft); font-size: 14px; margin: 8px 0 0; }
+    .fine a { color: var(--accent); font-weight: 700; }
+    .opt { padding: 10px 14px; }
+    .opt-title { display: block; }
+    .opt-sub { display: block; font-size: 14px; color: var(--ink-soft); font-weight: 400; margin-top: 2px; }
+    .tick {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      border: 2px solid var(--ink-faint); display: grid; place-items: center; color: var(--accent-ink);
+    }
+    .tick.on { background: var(--accent); border-color: var(--accent); }
+    .note-from {
+      margin: 4px 0 6px; padding: 12px 14px; border-radius: 16px;
+      background: var(--chip); font-size: 16px; line-height: 1.4;
+    }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    body.sending .quick, body.sending .tabs { display: none; }
+    body.sending .hero { padding-bottom: 26px; }
+    body.sending .hello { max-width: 14ch; }
     .settings-msg { font-size: 14px; font-weight: 700; color: var(--accent); margin: 10px 0 0; }
 
     /* ---------- Focus timer ---------- */
@@ -591,6 +608,7 @@
       sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
       cal: '<rect x="3" y="4.5" width="18" height="17" rx="3"/><line x1="16" y1="2.5" x2="16" y2="6.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="3" y1="10" x2="21" y2="10"/>',
       flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
+      bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
       sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'
     };
     function icon(name, size, sw) {
@@ -614,7 +632,7 @@
       document.documentElement.setAttribute("data-sky", sky);
       document.getElementById("meta-theme-color").setAttribute("content", SKY_TOP[sky]);
     }
-    function orbHtml() {
+    function orbHtml(noGear) {
       var now = new Date();
       var h = now.getHours() + now.getMinutes() / 60;
       var sky = skyFor(now.getHours());
@@ -630,7 +648,7 @@
       var left = 10 + 66 * t;                    // % across, stops short of the gear
       var top = 62 - Math.sin(Math.PI * t) * 30;  // px, highest at midday / midnight
       return '<div class="sky-band"><div class="orb" aria-hidden="true" style="left:' + left.toFixed(1) + "%;top:" + top.toFixed(0) + 'px"></div>' +
-        '<button class="gear" data-act="settings" aria-label="Settings">' + icon("gear", 22) + "</button></div>";
+        (noGear ? "" : '<button class="gear" data-act="settings" aria-label="Settings">' + icon("gear", 22) + "</button>") + "</div>";
     }
     (function makeStars() {
       var host = document.getElementById("stars");
@@ -917,6 +935,8 @@
         html += '<div class="banner"><p>It\'s been a week. Save a backup?</p>' +
           '<button class="btn btn-primary" data-act="export">Back up</button>' +
           '<button class="icon-btn" data-act="hide-backup" aria-label="Not now">' + icon("x", 18) + "</button></div>";
+      } else {
+        html += calendarBanner();
       }
       return html;
     }
@@ -1169,6 +1189,13 @@
     function render() {
       paintSky();
       var app = document.getElementById("app");
+      var sending = isSendMode();
+      document.body.classList.toggle("sending", sending);
+      if (sending) {
+        app.innerHTML = renderSender();
+        updateSendPreview();
+        return;
+      }
       app.innerHTML = ui.tab === "week" ? renderWeek() : ui.tab === "due" ? renderDue() : renderNow();
       renderTabs();
       renderQuick();
@@ -1208,6 +1235,9 @@
       if (s.type === "form") body = formHtml(s);
       else if (s.type === "settings") body = settingsHtml();
       else if (s.type === "import") body = importHtml(s);
+      else if (s.type === "incoming") body = incomingHtml(s);
+      else if (s.type === "calendar") body = calendarHtml();
+      else if (s.type === "calendar-done") body = calDoneHtml(s);
       root.innerHTML = '<div class="scrim" data-act="close-sheet"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title"><div class="grabber"></div>' + body + "</div></div>";
     }
     function formHtml(f) {
@@ -1297,6 +1327,10 @@
         var on = themeMode === s[0];
         return '<button class="opt' + (on ? " on" : "") + '" data-act="set-sky" data-v="' + s[0] + '" aria-pressed="' + on + '"><span>' + s[1] + "</span>" + (on ? icon("check", 18, 2.6) : "") + "</button>";
       }).join("") + "</div></div>";
+      var cs = calState();
+      h += '<div class="field"><span class="field-label">Phone alerts</span>' +
+        '<button class="btn btn-soft" style="width:100%" data-act="cal-open">' + icon("bell", 20) + (cs.setUp ? "Add new things to Calendar" : "Set up Calendar alerts") + "</button>" +
+        '<p class="fine">Your phone\'s Calendar reminds you about tests, events, and to-dos, so you don\'t have to keep checking.</p></div>';
       h += '<div class="field"><span class="field-label">Backups</span>' +
         '<div class="panel-actions" style="margin-top:0"><button class="btn btn-primary" data-act="export">Save a backup file</button>' +
         '<button class="btn btn-soft" data-act="import">Restore from a backup</button></div>' +
@@ -1558,7 +1592,359 @@
       }
     }, 60000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden && !ui.sheet) render(); });
-    
+
+    /* ================= Reminders sent by someone else =================
+       The sender uses this same page at #send. What they write is packed into
+       a link (#add=...). Opening the link shows the items with an Add button.
+       Nothing goes through a server. */
+    var SENDER_KEY = "zoe-planner-sender";
+    var SEND_TO_KEY = "zoe-planner-send-to";
+    var RECEIVED_KEY = "zoe-planner-received";
+    var CAL_KEY = "zoe-planner-calendar";
+    var KIND_CODE = { task: "t", event: "e", deadline: "d" };
+    var CODE_KIND = { t: "task", e: "event", d: "deadline" };
+
+    function b64urlEncode(str) {
+      var bytes = new TextEncoder().encode(str), bin = "";
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    function b64urlDecode(s) {
+      s = s.replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      var bin = atob(s), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    function packItem(p) {
+      var o = { k: KIND_CODE[p.kind], n: p.title, d: p.date };
+      if (p.time) o.t = p.time;
+      if (p.kind === "event") o.e = p.endTime;
+      if (p.kind !== "deadline" && p.category) o.c = p.category;
+      if (p.kind === "deadline") o.x = p.deadlineKind === "test" ? "test" : "assignment";
+      return o;
+    }
+    // Everything from a link is checked before it is used.
+    function unpackItem(o) {
+      if (!o || typeof o !== "object") return null;
+      var kind = CODE_KIND[o.k];
+      var title = typeof o.n === "string" ? o.n.trim().slice(0, 160) : "";
+      if (!kind || !title || !/^\d{4}-\d{2}-\d{2}$/.test(o.d || "")) return null;
+      var time = /^\d{2}:\d{2}$/.test(o.t || "") ? o.t : null;
+      var end = /^\d{2}:\d{2}$/.test(o.e || "") ? o.e : null;
+      if (kind === "event" && (!time || !end || end <= time)) return null;
+      return { kind: kind, title: title, date: o.d, time: time, endTime: kind === "event" ? end : null,
+        category: CATEGORIES.indexOf(o.c) >= 0 ? o.c : (kind === "deadline" ? null : "Personal"),
+        deadlineKind: o.x === "test" ? "test" : "assignment" };
+    }
+    function readIncoming() {
+      var h = location.hash || "";
+      if (h.indexOf("#add=") !== 0) return null;
+      try {
+        var payload = JSON.parse(b64urlDecode(h.slice(5)));
+        if (!payload || payload.v !== 1 || !Array.isArray(payload.items)) return { bad: true };
+        var items = payload.items.slice(0, 30).map(unpackItem).filter(Boolean);
+        if (!items.length) return { bad: true };
+        return {
+          id: typeof payload.id === "string" ? payload.id.slice(0, 64) : "",
+          from: typeof payload.f === "string" ? payload.f.trim().slice(0, 40) : "",
+          msg: typeof payload.m === "string" ? payload.m.trim().slice(0, 300) : "",
+          items: items
+        };
+      } catch (e) { return { bad: true }; }
+    }
+    function receivedIds() { try { return JSON.parse(readStore(RECEIVED_KEY) || "{}") || {}; } catch (e) { return {}; } }
+    function clearHash() { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; } }
+
+    function incomingHtml(s) {
+      var inc = s.incoming;
+      var h = '<div class="panel-head"><h2 class="panel-title" id="panel-title">' +
+        (s.added ? "Added" : esc(inc.from ? inc.from + " sent you " + (inc.items.length === 1 ? "a reminder" : inc.items.length + " reminders") : "New reminders")) + "</h2>" +
+        '<button class="icon-btn" data-act="close-sheet-btn" aria-label="Close">' + icon("x", 22) + "</button></div>";
+      if (s.added) {
+        h += '<p class="fine">' + esc(plural(inc.items.length, "thing")) + " added to your planner.</p>";
+        h += '<div class="panel-actions"><button class="btn btn-primary" data-act="cal-open">' + icon("bell", 20) + "Get phone alerts for these</button>" +
+          '<button class="btn btn-soft" data-act="close-sheet-btn">Done</button></div>';
+        return h;
+      }
+      if (inc.msg) h += '<p class="note-from">“' + esc(inc.msg) + "”</p>";
+      h += '<ul class="rows">' + inc.items.map(function (p) {
+        return '<li class="row"><div class="row-main"><div class="row-title">' + esc(p.title) + '</div><div class="row-sub">' + describeParsed(p) + "</div></div></li>";
+      }).join("") + "</ul>";
+      if (s.already) h += '<p class="fine">You already added these on ' + esc(s.already) + ". Adding them again makes copies.</p>";
+      h += '<div class="panel-actions"><button class="btn btn-primary" data-act="incoming-add">' + (s.already ? "Add them again" : "Add to my planner") + "</button>" +
+        '<button class="btn btn-soft" data-act="close-sheet-btn">Not now</button></div>';
+      return h;
+    }
+    function addIncoming() {
+      var s = ui.sheet; if (!s || !s.incoming) return;
+      s.incoming.items.forEach(addParsed);
+      var ids = receivedIds();
+      if (s.incoming.id) { ids[s.incoming.id] = new Date().toISOString(); writeStore(RECEIVED_KEY, JSON.stringify(ids)); }
+      s.added = true;
+      sparkle(document.querySelector("[data-act=incoming-add]"));
+      render();
+    }
+    function checkIncoming() {
+      var inc = readIncoming();
+      if (!inc) return;
+      clearHash();
+      if (inc.bad) { toast("That reminder link didn't come through whole. Ask for it again."); return; }
+      var seen = inc.id && receivedIds()[inc.id];
+      ui.tab = "now";
+      ui.sheet = { type: "incoming", incoming: inc, already: seen ? new Date(seen).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null };
+    }
+
+    /* ---------- The sender's page (#send) ---------- */
+    function isSendMode() { return (location.hash || "").replace(/^#/, "").split("&")[0] === "send"; }
+    var sendQueue = [];
+    var sendLink = "";
+    function renderSender() {
+      var to = readStore(SEND_TO_KEY) || "Zoe";
+      var from = readStore(SENDER_KEY) || "";
+      var html = '<header class="hero">' + orbHtml(true) + '<h1 class="hello">Send ' + esc(to) + " a reminder</h1>" +
+        '<p class="hero-sub">' + esc(to) + " gets a link. One tap adds it to the planner.</p></header>";
+      html += '<div class="sheet"><section class="section">';
+      html += '<div class="two"><div class="field" style="margin-top:0"><label class="field-label" for="snd-from">From</label>' +
+        '<input class="input" id="snd-from" type="text" maxlength="40" value="' + esc(from) + '" placeholder="Your name" /></div>' +
+        '<div class="field" style="margin-top:0"><label class="field-label" for="snd-to">To</label>' +
+        '<input class="input" id="snd-to" type="text" maxlength="40" value="' + esc(to) + '" /></div></div>';
+      html += '<form class="field" id="snd-form" autocomplete="off"><label class="field-label" for="snd-input">What to remember</label>' +
+        '<div class="quick-row"><div class="quick-field"><input id="snd-input" type="text" enterkeyhint="done" placeholder="“chem tutoring thu 4-5pm”" /></div>' +
+        '<button class="quick-go" type="submit" aria-label="Add to the list">' + icon("plus", 22, 2.6) + "</button></div>" +
+        '<div class="quick-preview" id="snd-preview" hidden></div></form>';
+      if (sendQueue.length) {
+        html += '<ul class="rows" style="margin-top:8px">' + sendQueue.map(function (p, i) {
+          return '<li class="row"><div class="row-main"><div class="row-title">' + esc(p.title) + '</div><div class="row-sub">' + describeParsed(p) + "</div></div>" +
+            '<button class="icon-btn" data-act="snd-remove" data-i="' + i + '" aria-label="Remove ' + esc(p.title) + '">' + icon("x", 18) + "</button></li>";
+        }).join("") + "</ul>";
+      } else {
+        html += '<p class="empty">Add one or more things, then send them together.</p>';
+      }
+      html += '<div class="field"><label class="field-label" for="snd-msg">Note (optional)</label>' +
+        '<input class="input" id="snd-msg" type="text" maxlength="300" placeholder="Don\'t forget your calculator!" /></div>';
+      html += '<div class="panel-actions"><button class="btn btn-primary" data-act="snd-send"' + (sendQueue.length ? "" : " disabled") + ">" + icon("send", 20, 2.4) +
+        "Send to " + esc(to) + "</button></div>";
+      if (sendLink) {
+        html += '<div class="field"><label class="field-label" for="snd-link">Link to send</label>' +
+          '<textarea class="input" id="snd-link" readonly>' + esc(sendLink) + "</textarea>" +
+          '<p class="fine">Copied. Paste it into a text to ' + esc(to) + ".</p></div>";
+      }
+      html += '<p class="fine" style="margin-top:22px">Bookmark this page to send reminders anytime. ' +
+        '<a href="' + esc(location.pathname) + '" data-act="snd-exit">Open the planner instead</a></p>';
+      html += "</section></div>";
+      return html;
+    }
+    function updateSendPreview() {
+      var input = document.getElementById("snd-input"), prev = document.getElementById("snd-preview");
+      if (!input || !prev) return;
+      var v = input.value.trim();
+      prev.hidden = !v;
+      prev.innerHTML = v ? describeParsed(parseQuick(v, todayKey())) : "";
+    }
+    function queueSend() {
+      var input = document.getElementById("snd-input");
+      var v = input.value.trim(); if (!v) return;
+      var p = parseQuick(v, todayKey());
+      if (!p.title) return;
+      sendQueue.push(p);
+      sendLink = "";
+      render();
+      var again = document.getElementById("snd-input"); if (again) again.focus();
+    }
+    function sendNow() {
+      if (!sendQueue.length) return;
+      var from = (document.getElementById("snd-from").value || "").trim();
+      var to = (document.getElementById("snd-to").value || "").trim() || "Zoe";
+      var msg = (document.getElementById("snd-msg").value || "").trim();
+      var payload = { v: 1, id: uid(), f: from, m: msg, items: sendQueue.map(packItem) };
+      var url = location.origin + location.pathname + "#add=" + b64urlEncode(JSON.stringify(payload));
+      var lead = (from ? from + " sent you " : "You got ") + (sendQueue.length === 1 ? "a reminder: " + sendQueue[0].title : sendQueue.length + " reminders") + ".";
+      var text = lead + (msg ? " " + msg : "") + " Tap to add " + (sendQueue.length === 1 ? "it" : "them") + " to your planner:";
+      function sent() { sendQueue = []; sendLink = ""; toast("Sent."); render(); }
+      if (navigator.share) {
+        navigator.share({ title: "Planner reminder", text: text, url: url }).then(sent).catch(function () {});
+        return;
+      }
+      sendLink = text + " " + url;
+      try { navigator.clipboard.writeText(sendLink); } catch (e) {}
+      render();
+      var box = document.getElementById("snd-link"); if (box) box.select();
+    }
+
+    /* ================= Phone alerts through Calendar =================
+       The planner can't buzz her phone on its own without a server, but
+       Calendar can. This builds a calendar file with alerts; on iPhone,
+       Safari offers to add it to Calendar, and Calendar does the reminding. */
+    function calState() {
+      var s = null; try { s = JSON.parse(readStore(CAL_KEY) || "null"); } catch (e) {}
+      s = s || {};
+      s.prefs = s.prefs || { events: true, due: true, timed: true, untimed: false, checkin: false };
+      s.sent = s.sent || {};
+      return s;
+    }
+    function saveCal(s) { writeStore(CAL_KEY, JSON.stringify(s)); }
+    function calCandidates(s) {
+      var tk = todayKey(), p = s.prefs, out = [];
+      var nowMs = Date.now();
+      if (p.events) data.events.forEach(function (e) { if (new Date(e.endsAt).getTime() > nowMs) out.push({ kind: "event", item: e }); });
+      if (p.due) data.deadlines.forEach(function (d) { if (!d.completed && deadlineKey(d) >= tk) out.push({ kind: "deadline", item: d }); });
+      data.tasks.forEach(function (t) {
+        if (t.completed || t.date < tk) return;
+        if ((t.time && p.timed) || (!t.time && p.untimed)) out.push({ kind: "task", item: t });
+      });
+      return out.filter(function (c) { return !s.sent[c.item.id]; });
+    }
+    function icsText(str) { return String(str).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+    function icsFold(line) {
+      var out = "", cur = line;
+      while (cur.length > 74) { out += cur.slice(0, 74) + "\r\n "; cur = cur.slice(74); }
+      return out + cur;
+    }
+    function icsStamp(d, withTime) {
+      var s = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+      return withTime ? s + "T" + pad(d.getHours()) + pad(d.getMinutes()) + "00" : s;
+    }
+    function alarm(trigger, text) {
+      return ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsText(text), "TRIGGER:" + trigger, "END:VALARM"];
+    }
+    function buildIcs(list, withCheckin) {
+      var plannerUrl = location.origin + location.pathname;
+      var now = new Date();
+      var stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
+      var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Zoe Planner//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+      function vevent(uidStr, title, startLine, endLine, alarms, extra) {
+        L.push("BEGIN:VEVENT", "UID:" + uidStr + "@zoe-planner", "DTSTAMP:" + stamp, startLine, endLine, "SUMMARY:" + icsText(title), "URL:" + plannerUrl);
+        (extra || []).forEach(function (x) { L.push(x); });
+        alarms.forEach(function (a) { L.push.apply(L, a); });
+        L.push("END:VEVENT");
+      }
+      list.forEach(function (c) {
+        var it = c.item;
+        if (c.kind === "event") {
+          var s = new Date(it.startsAt), e = new Date(it.endsAt);
+          vevent(it.id, it.title, "DTSTART:" + icsStamp(s, true), "DTEND:" + icsStamp(e, true),
+            [alarm("-PT30M", it.title + " in 30 minutes")]);
+        } else if (c.kind === "deadline") {
+          var day = dateOf(deadlineKey(it));
+          var label = (it.kind === "test" ? "Test: " : "Due: ") + it.title;
+          vevent(it.id, label, "DTSTART;VALUE=DATE:" + icsStamp(day), "DTEND;VALUE=DATE:" + icsStamp(addDays(day, 1)),
+            [alarm("-PT5H", label + " is tomorrow"), alarm("PT7H", label + " is today")], ["TRANSP:TRANSPARENT"]);
+        } else if (it.time) {
+          var ts = new Date(it.date + "T" + it.time + ":00");
+          vevent(it.id, it.title, "DTSTART:" + icsStamp(ts, true), "DTEND:" + icsStamp(new Date(ts.getTime() + 15 * 60000), true),
+            [alarm("PT0M", it.title)]);
+        } else {
+          var td = dateOf(it.date);
+          vevent(it.id, it.title, "DTSTART;VALUE=DATE:" + icsStamp(td), "DTEND;VALUE=DATE:" + icsStamp(addDays(td, 1)),
+            [alarm("PT8H", "To-do: " + it.title)], ["TRANSP:TRANSPARENT"]);
+        }
+      });
+      if (withCheckin) {
+        var first = new Date(); first.setHours(7, 30, 0, 0);
+        if (first < new Date()) { first = addDays(first, 1); first.setHours(7, 30, 0, 0); }
+        vevent("daily-checkin", "Planner: one thing to start today", "DTSTART:" + icsStamp(first, true),
+          "DTEND:" + icsStamp(new Date(first.getTime() + 5 * 60000), true),
+          [alarm("PT0M", "Open your planner and do the one thing.")], ["RRULE:FREQ=DAILY", "TRANSP:TRANSPARENT"]);
+      }
+      L.push("END:VCALENDAR");
+      return L.map(icsFold).join("\r\n") + "\r\n";
+    }
+    function calendarHtml() {
+      var s = calState(), p = s.prefs;
+      var list = calCandidates(s);
+      var opts = [
+        ["events", "Events", "30 minutes before"],
+        ["due", "Tests and due dates", "7 PM the night before and 7 AM that day"],
+        ["timed", "To-dos with a time", "At that time"],
+        ["untimed", "To-dos without a time", "8 AM that day"],
+        ["checkin", "Morning nudge", "Every day at 7:30 AM: open the planner"]
+      ];
+      var h = '<div class="panel-head"><h2 class="panel-title" id="panel-title">Phone alerts</h2>' +
+        '<button class="icon-btn" data-act="close-sheet-btn" aria-label="Close">' + icon("x", 22) + "</button></div>";
+      h += '<p class="fine" style="margin-top:0">Put your plans in your phone\'s Calendar and it reminds you, so you don\'t have to remember to check the planner.</p>';
+      h += '<div class="field"><span class="field-label">Remind me about</span><div class="opt-list">' + opts.map(function (o) {
+        var on = !!p[o[0]];
+        var already = o[0] === "checkin" && s.checkinSent;
+        return '<button class="opt' + (on ? " on" : "") + '" data-act="cal-pref" data-v="' + o[0] + '" aria-pressed="' + on + '">' +
+          '<span><span class="opt-title">' + o[1] + '</span><span class="opt-sub">' + (already ? "Already in your Calendar" : o[2]) + "</span></span>" +
+          '<span class="tick' + (on ? " on" : "") + '">' + (on ? icon("check", 16, 3) : "") + "</span></button>";
+      }).join("") + "</div></div>";
+      var checkinNew = p.checkin && !s.checkinSent;
+      var n = list.length + (checkinNew ? 1 : 0);
+      h += '<div class="panel-actions sticky"><button class="btn btn-primary" data-act="cal-export"' + (n ? "" : " disabled") + ">" + icon("bell", 20) +
+        (n ? "Add " + plural(n, "thing") + " to Calendar" : "Nothing new to add") + "</button>" +
+        '<p class="fine" style="margin:4px 0 0">' + (Object.keys(s.sent).length ? "Only adds things you haven't added before. " : "") +
+        "Changed something after adding it? Change it in Calendar too.</p></div>";
+      return h;
+    }
+    function exportCalendar() {
+      var s = calState();
+      var list = calCandidates(s);
+      var withCheckin = s.prefs.checkin && !s.checkinSent;
+      if (!list.length && !withCheckin) return;
+      var ics = buildIcs(list, withCheckin);
+      var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = "zoe-planner-" + todayKey() + ".ics";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      list.forEach(function (c) { s.sent[c.item.id] = new Date().toISOString(); });
+      if (withCheckin) s.checkinSent = true;
+      s.setUp = true;
+      saveCal(s);
+      ui.sheet = { type: "calendar-done", count: list.length + (withCheckin ? 1 : 0) };
+      render();
+    }
+    function calDoneHtml(s) {
+      return '<div class="panel-head"><h2 class="panel-title" id="panel-title">Almost done</h2>' +
+        '<button class="icon-btn" data-act="close-sheet-btn" aria-label="Close">' + icon("x", 22) + "</button></div>" +
+        '<p class="fine" style="margin-top:0">On iPhone, tap <b>Add All</b> when Calendar asks. ' +
+        "If nothing pops up, open the Files app, go to Downloads, and tap the file that ends in .ics.</p>" +
+        '<p class="fine">Next time you add things, come back here and tap Add again. Only the new ones get added.</p>' +
+        '<div class="panel-actions"><button class="btn btn-primary" data-act="close-sheet-btn">Got it</button></div>';
+    }
+    function calendarBanner() {
+      var s = calState();
+      if (s.setUp || s.dismissed || storageError) return "";
+      var upcoming = data.events.length + data.deadlines.filter(function (d) { return !d.completed; }).length;
+      if (upcoming < 1) return "";
+      return '<div class="banner"><p>Want your phone to remind you, so you don\'t have to check?</p>' +
+        '<button class="btn btn-primary" data-act="cal-open">Set up</button>' +
+        '<button class="icon-btn" data-act="cal-dismiss" aria-label="No thanks">' + icon("x", 18) + "</button></div>";
+    }
+
+    document.addEventListener("click", function (ev) {
+      var el = ev.target.closest("[data-act]");
+      if (!el) return;
+      switch (el.getAttribute("data-act")) {
+        case "incoming-add": addIncoming(); break;
+        case "cal-open": ui.sheet = { type: "calendar" }; renderSheet(); break;
+        case "cal-pref": { var s = calState(); var k = el.getAttribute("data-v"); s.prefs[k] = !s.prefs[k]; saveCal(s); renderSheet(); break; }
+        case "cal-export": exportCalendar(); break;
+        case "cal-dismiss": { var s2 = calState(); s2.dismissed = true; saveCal(s2); render(); break; }
+        case "snd-remove": sendQueue.splice(+el.getAttribute("data-i"), 1); sendLink = ""; render(); break;
+        case "snd-send": sendNow(); break;
+        case "snd-exit": ev.preventDefault(); location.hash = ""; break;
+      }
+    });
+    document.addEventListener("input", function (ev) {
+      var id = ev.target && ev.target.id;
+      if (id === "snd-input") updateSendPreview();
+      if (id === "snd-from") writeStore(SENDER_KEY, ev.target.value.trim());
+      if (id === "snd-to") {
+        writeStore(SEND_TO_KEY, ev.target.value.trim());
+        var t = ev.target.value.trim() || "Zoe";
+        var hdr = document.querySelector(".hello"); if (hdr) hdr.textContent = "Send " + t + " a reminder";
+      }
+    });
+    document.addEventListener("submit", function (ev) {
+      if (ev.target && ev.target.id === "snd-form") { ev.preventDefault(); queueSend(); }
+    });
+    window.addEventListener("hashchange", function () { checkIncoming(); render(); });
+    checkIncoming();
+
 
     render();
   })();
