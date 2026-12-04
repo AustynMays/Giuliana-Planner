@@ -7,13 +7,38 @@ The whole planner is one file: **`Zoe-Planner.html`**. There is no app to
 install, no build step, and no tools to download. To change the planner, edit
 that one file.
 
-## Sections
+## How it works
 
-- **Today:** the day's schedule and to-do list.
-- **Week:** events color-coded by School, Clubs, Tutoring, Study, Social, Personal.
-- **Due:** assignments and tests, soonest first.
-- **Balance:** how the week's time splits across categories.
-- **Settings:** light/dark mode and backups.
+Built to be low-effort for an ADHD brain: one thing at a time, adding stuff in
+one line, and a little reward for finishing.
+
+- **Today:** a "Start here" card shows just *one* thing to do, with
+  **Done**, **Just 10 min** (a focus timer), **Something else**, and
+  **Move to tomorrow**. Below it: the day's schedule, the next few to-dos
+  (the rest stay tucked away), and what's due soon. Unfinished to-dos from
+  earlier days roll forward automatically instead of piling up.
+- **Week:** a balance bar showing where the week's time goes by category, plus
+  each day's events, to-dos, and due dates. Tap **+** on a day to add to it.
+- **Due:** tests and assignments with a days-left countdown.
+- **Settings** (gear icon): your name, the sky style, and backups.
+
+**Quick add** (the bar at the bottom) understands plain phrases and shows what
+it understood before you add it:
+
+| Type this                 | You get                                  |
+| ------------------------- | ---------------------------------------- |
+| `bio test fri`            | A test due Friday                        |
+| `english essay due mon`   | An assignment due Monday                 |
+| `robotics 3-5pm`          | A Clubs event today, 3–5 PM              |
+| `tutoring at 4 tomorrow`  | A Tutoring event tomorrow at 4 PM        |
+| `call grandma tonight`    | A Social to-do for today                 |
+| `read chapter 5`          | A School to-do for today                 |
+
+The sliders icon opens the full form for anything quick add gets wrong.
+
+The sky behind the planner follows the time of day (dawn, day, golden hour,
+night) with the sun or moon moving across it. Settings can pin it to always day
+or always night.
 
 ## Where the data lives
 
@@ -23,8 +48,8 @@ account, no server, and no database. Nothing is sent anywhere.
 - Use the same browser each time (Safari on iPhone). Another browser, or
   Private Browsing, won't see the saved planner.
 - Clearing the browser's website data erases the planner.
-- Use **Settings → Export JSON backup** regularly. The planner reminds you after
-  7 days. **Import JSON backup** brings a backup back in.
+- Use **Settings → Save a backup file** regularly. The planner reminds you after
+  7 days. **Restore from a backup** brings one back in.
 
 ## The link
 
@@ -54,5 +79,6 @@ or use **Share → Add to Home Screen** as a shortcut.
 
 ## Changing the look
 
-All colors are CSS variables at the top of `Zoe-Planner.html`, under `:root`
-(light mode) and `[data-theme="dark"]` (dark mode).
+All colors are CSS variables at the top of `Zoe-Planner.html`: `:root` for the
+daytime look, and `[data-sky="dawn"]`, `[data-sky="golden"]`, `[data-sky="night"]`
+for the other times of day.
