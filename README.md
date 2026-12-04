@@ -40,6 +40,37 @@ The sky behind the planner follows the time of day (dawn, day, golden hour,
 night) with the sun or moon moving across it. Settings can pin it to always day
 or always night.
 
+## Sending reminders to the planner
+
+Anyone can send items into the planner from **`send.html`** (the planner link
+with `send.html` on the end, e.g. `https://<github-username>.github.io/<repo-name>/send.html`).
+Bookmark it.
+
+1. Type reminders the same way as quick add (`bio test fri`, `tutoring thu 4-5pm`).
+   Add one or several, plus an optional note.
+2. Tap **Send**. On a phone this opens the share sheet, so pick Messages. On a
+   computer, the link is copied for you to paste into a text.
+3. She taps the link, sees what was sent, and taps **Add to my planner**.
+
+The reminders travel inside the link itself. There's no server and no account.
+Opening the same link twice warns before adding copies.
+
+## Phone alerts (no need to check the planner)
+
+The planner can't buzz a phone by itself without a server, but the phone's
+Calendar can. **Settings → Phone alerts** (or the "Want your phone to remind
+you?" banner) builds a calendar file with alerts:
+
+- Events: 30 minutes before
+- Tests and due dates: 7 PM the night before and 7 AM that day
+- To-dos with a time: at that time
+- Optional: to-dos without a time (8 AM), and a daily 7:30 AM nudge to open the planner
+
+On iPhone, tap **Add All** when Calendar asks. If nothing pops up, open the
+Files app → Downloads and tap the `.ics` file. Each time she adds more stuff,
+**Add new things to Calendar** sends only the new items. Edits made after an
+item is in Calendar need to be made in Calendar too.
+
 ## Where the data lives
 
 Everything is saved **in the phone's browser** (`localStorage`). There is no
@@ -75,6 +106,7 @@ or use **Share → Add to Home Screen** as a shortcut.
 | ------------------ | ---------------------------------------------- |
 | `Zoe-Planner.html` | The entire planner: layout, styles, and code    |
 | `index.html`       | Sends the main link to `Zoe-Planner.html`       |
+| `send.html`        | Opens the "send a reminder" page               |
 | `README.md`        | This guide                                     |
 
 ## Changing the look
