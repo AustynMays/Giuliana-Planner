@@ -40,25 +40,38 @@ The sky behind the planner follows the time of day (dawn, day, golden hour,
 night) with the sun or moon moving across it. Settings can pin it to always day
 or always night.
 
-## Sending reminders to the planner
+## Sending reminders (you add, she gets notified)
 
-Anyone can send items into the planner from **`send.html`** (the planner link
-with `send.html` on the end, e.g. `https://<github-username>.github.io/<repo-name>/send.html`).
-Bookmark it.
+Open **`send.html`** on the planner link (e.g.
+`https://<github-username>.github.io/<repo-name>/send.html`) and bookmark it.
 
-1. Type reminders the same way as quick add (`bio test fri`, `tutoring thu 4-5pm`).
-   Add one or several, plus an optional note.
-2. Tap **Send**. On a phone this opens the share sheet, so pick Messages. On a
-   computer, the link is copied for you to paste into a text.
-3. She taps the link, sees what was sent, and taps **Add to my planner**.
+1. The first time, fill in your name, her name, and her phone number. These are
+   saved only on your phone. With a number, Messages opens straight to her.
+2. Type what she needs to remember, the same way as quick add
+   (`bio test mon`, `robotics tue 3:30-5pm`). Add one or several. Under each
+   item you'll see when you'll be reminded to follow up.
+3. Tap **Text it to Zoe**. Messages opens with the text ready. It has a link
+   she taps once to add everything to her planner.
+4. Tap **Add reminders to my Calendar**. Your Calendar now pings *you* at the
+   right times:
+   - Events: 1 hour before
+   - Tests and due dates: 7 PM the night before (or 7 AM that day if it's sooner)
+   - To-dos with a time: 30 minutes before
+   - To-dos without a time: 8 AM that day
+5. When a ping goes off, open it in Calendar and tap the link. A page opens with
+   the follow-up text written ("Bio test is tomorrow. You've got this!"). Tap
+   **Text Zoe** and send it.
 
-The reminders travel inside the link itself. There's no server and no account.
-Opening the same link twice warns before adding copies.
+She doesn't set anything up. She just gets texts from you. There's no server
+or account: the reminders travel inside the links.
 
-## Phone alerts (no need to check the planner)
+Turn off **Remind me to text Zoe** on the send page if you only want to send the
+first text.
 
-The planner can't buzz a phone by itself without a server, but the phone's
-Calendar can. **Settings → Phone alerts** (or the "Want your phone to remind
+## Phone alerts on her own phone (optional)
+
+If she'd rather get alerts straight from her own phone, the planner can put
+her plans in her Calendar. **Settings → Phone alerts** (or the "Want your phone to remind
 you?" banner) builds a calendar file with alerts:
 
 - Events: 30 minutes before

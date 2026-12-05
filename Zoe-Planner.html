@@ -435,6 +435,10 @@
     }
     .btn:disabled { opacity: 0.4; cursor: default; }
     body.sending .quick, body.sending .tabs { display: none; }
+    .nudge-when { color: var(--accent); }
+    .setup { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
+    .setup summary { font-weight: 700; color: var(--ink-soft); cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+    a.btn { text-decoration: none; }
     body.sending .hero { padding-bottom: 26px; }
     body.sending .hello { max-width: 14ch; }
     .settings-msg { font-size: 14px; font-weight: 700; color: var(--accent); margin: 10px 0 0; }
@@ -1695,27 +1699,44 @@
       ui.sheet = { type: "incoming", incoming: inc, already: seen ? new Date(seen).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null };
     }
 
-    /* ---------- The sender's page (#send) ---------- */
-    function isSendMode() { return (location.hash || "").replace(/^#/, "").split("&")[0] === "send"; }
+    /* ---------- The sender's page (#send) ----------
+       How it's meant to work: the sender adds things, texts them to Zoe
+       (one tap for her to add them), and the sender's own Calendar pings the
+       sender later with the follow-up text ready to go. No server needed. */
+    var SEND_NUM_KEY = "zoe-planner-send-number";
+    var SEND_REMIND_KEY = "zoe-planner-send-remind";
+    function hashName() { return (location.hash || "").replace(/^#/, "").split(/[&=]/)[0]; }
+    function isSendMode() { var h = hashName(); return h === "send" || h === "nudge"; }
     var sendQueue = [];
     var sendLink = "";
+    var sendStage = null;   // null | "sent" | "calendar"
+    var lastSent = [];
+    var lastNudgeCount = 0;
+    function sendTo() { return readStore(SEND_TO_KEY) || "Zoe"; }
+    function sendNumber() { return (readStore(SEND_NUM_KEY) || "").replace(/[^\d+]/g, ""); }
+    function remindMe() { return readStore(SEND_REMIND_KEY) !== "off"; }
+    function smsUrl(number, body) { return "sms:" + (number || "") + "?&body=" + encodeURIComponent(body); }
+    function plannerUrl() { return location.origin + location.pathname; }
+
     function renderSender() {
-      var to = readStore(SEND_TO_KEY) || "Zoe";
-      var from = readStore(SENDER_KEY) || "";
+      if (hashName() === "nudge") return renderNudge();
+      var to = sendTo();
       var html = '<header class="hero">' + orbHtml(true) + '<h1 class="hello">Send ' + esc(to) + " a reminder</h1>" +
-        '<p class="hero-sub">' + esc(to) + " gets a link. One tap adds it to the planner.</p></header>";
+        '<p class="hero-sub">' + esc(to) + " gets a text. One tap adds it to the planner.</p></header>";
       html += '<div class="sheet"><section class="section">';
-      html += '<div class="two"><div class="field" style="margin-top:0"><label class="field-label" for="snd-from">From</label>' +
-        '<input class="input" id="snd-from" type="text" maxlength="40" value="' + esc(from) + '" placeholder="Your name" /></div>' +
-        '<div class="field" style="margin-top:0"><label class="field-label" for="snd-to">To</label>' +
-        '<input class="input" id="snd-to" type="text" maxlength="40" value="' + esc(to) + '" /></div></div>';
-      html += '<form class="field" id="snd-form" autocomplete="off"><label class="field-label" for="snd-input">What to remember</label>' +
+
+      if (sendStage === "sent" || sendStage === "calendar") return html + sentHtml(to) + "</section></div>";
+
+      html += '<form class="field" id="snd-form" autocomplete="off" style="margin-top:0"><label class="field-label" for="snd-input">What to remember</label>' +
         '<div class="quick-row"><div class="quick-field"><input id="snd-input" type="text" enterkeyhint="done" placeholder="“chem tutoring thu 4-5pm”" /></div>' +
         '<button class="quick-go" type="submit" aria-label="Add to the list">' + icon("plus", 22, 2.6) + "</button></div>" +
         '<div class="quick-preview" id="snd-preview" hidden></div></form>';
       if (sendQueue.length) {
         html += '<ul class="rows" style="margin-top:8px">' + sendQueue.map(function (p, i) {
-          return '<li class="row"><div class="row-main"><div class="row-title">' + esc(p.title) + '</div><div class="row-sub">' + describeParsed(p) + "</div></div>" +
+          var n = nudgeFor(p, to);
+          return '<li class="row"><div class="row-main"><div class="row-title">' + esc(p.title) + '</div><div class="row-sub">' + describeParsed(p) + "</div>" +
+            (remindMe() ? '<div class="row-sub nudge-when">' + icon("bell", 14) + (n ? "You'll be reminded " + esc(nudgeWhen(n.at)) : "No follow-up needed") + "</div>" : "") +
+            "</div>" +
             '<button class="icon-btn" data-act="snd-remove" data-i="' + i + '" aria-label="Remove ' + esc(p.title) + '">' + icon("x", 18) + "</button></li>";
         }).join("") + "</ul>";
       } else {
@@ -1723,18 +1744,157 @@
       }
       html += '<div class="field"><label class="field-label" for="snd-msg">Note (optional)</label>' +
         '<input class="input" id="snd-msg" type="text" maxlength="300" placeholder="Don\'t forget your calculator!" /></div>';
+      var on = remindMe();
+      html += '<div class="field"><button class="opt' + (on ? " on" : "") + '" style="width:100%" data-act="snd-remind" aria-pressed="' + on + '">' +
+        '<span><span class="opt-title">Remind me to text ' + esc(to) + '</span><span class="opt-sub">Your Calendar pings you at the right time with the text ready</span></span>' +
+        '<span class="tick' + (on ? " on" : "") + '">' + (on ? icon("check", 16, 3) : "") + "</span></button></div>";
       html += '<div class="panel-actions"><button class="btn btn-primary" data-act="snd-send"' + (sendQueue.length ? "" : " disabled") + ">" + icon("send", 20, 2.4) +
-        "Send to " + esc(to) + "</button></div>";
-      if (sendLink) {
-        html += '<div class="field"><label class="field-label" for="snd-link">Link to send</label>' +
-          '<textarea class="input" id="snd-link" readonly>' + esc(sendLink) + "</textarea>" +
-          '<p class="fine">Copied. Paste it into a text to ' + esc(to) + ".</p></div>";
-      }
+        "Text it to " + esc(to) + "</button></div>";
+      html += setupHtml(to);
       html += '<p class="fine" style="margin-top:22px">Bookmark this page to send reminders anytime. ' +
         '<a href="' + esc(location.pathname) + '" data-act="snd-exit">Open the planner instead</a></p>';
-      html += "</section></div>";
+      return html + "</section></div>";
+    }
+    function setupHtml(to) {
+      var from = readStore(SENDER_KEY) || "";
+      return '<details class="setup"' + (from && sendNumber() ? "" : " open") + "><summary>Names and phone number</summary>" +
+        '<div class="two"><div class="field"><label class="field-label" for="snd-from">Your name</label>' +
+        '<input class="input" id="snd-from" type="text" maxlength="40" value="' + esc(from) + '" placeholder="Mom" /></div>' +
+        '<div class="field"><label class="field-label" for="snd-to">Sending to</label>' +
+        '<input class="input" id="snd-to" type="text" maxlength="40" value="' + esc(to) + '" /></div></div>' +
+        '<div class="field"><label class="field-label" for="snd-num">' + esc(to) + "'s phone number (optional)</label>" +
+        '<input class="input" id="snd-num" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="' + esc(readStore(SEND_NUM_KEY) || "") + '" placeholder="555 123 4567" />' +
+        '<p class="fine">With a number, Messages opens straight to ' + esc(to) + ". It's saved only on this phone.</p></div></details>";
+    }
+    function sentHtml(to) {
+      var h = "";
+      if (sendStage === "sent") {
+        var nudges = remindMe() ? lastSent.map(function (p) { return nudgeFor(p, to); }).filter(Boolean) : [];
+        h += '<h2 class="section-title">Sent?</h2>' +
+          '<p class="fine">Once the text is on its way, ' + (nudges.length ? "set up your follow-up reminders:" : "you're done.") + "</p>";
+        if (sendLink) {
+          h += '<div class="field"><label class="field-label" for="snd-link">The text (copied)</label>' +
+            '<textarea class="input" id="snd-link" readonly>' + esc(sendLink) + "</textarea>" +
+            '<p class="fine">Paste it into a text to ' + esc(to) + ".</p></div>";
+        }
+        if (nudges.length) {
+          h += '<ul class="rows" style="margin-top:8px">' + nudges.map(function (n) {
+            return '<li class="row"><div class="row-main"><div class="row-title">' + esc(nudgeWhen(n.at, true)) + '</div><div class="row-sub">' + esc(n.text.split("\n")[0]) + "</div></div></li>";
+          }).join("") + "</ul>";
+          h += '<div class="panel-actions"><button class="btn btn-primary" data-act="snd-nudges">' + icon("bell", 20) + "Add " + plural(nudges.length, "reminder") + " to my Calendar</button>" +
+            '<button class="btn btn-soft" data-act="snd-again">Skip</button></div>';
+        } else {
+          h += '<div class="panel-actions"><button class="btn btn-primary" data-act="snd-again">Send something else</button></div>';
+        }
+      } else {
+        h += '<h2 class="section-title">Almost done</h2>' +
+          '<p class="fine">Tap <b>Add All</b> when Calendar asks. If nothing pops up, open the Files app, go to Downloads, and tap the .ics file.</p>' +
+          '<p class="fine">When a reminder goes off, tap it, then tap the link inside. Messages opens with the text ready for ' + esc(to) + ".</p>" +
+          '<div class="panel-actions"><button class="btn btn-primary" data-act="snd-again">Send something else</button></div>';
+      }
+      return h;
+    }
+
+    // When to ping the sender, and what the follow-up text says.
+    function nudgeFor(p, to) {
+      var now = Date.now() + 5 * 60000;
+      var day = dateOf(p.date);
+      function at(d, hh, mm) { var x = new Date(d); x.setHours(hh, mm, 0, 0); return x; }
+      var t = p.title, when, text;
+      if (p.kind === "event") {
+        var start = new Date(p.date + "T" + p.time + ":00");
+        when = new Date(start.getTime() - 60 * 60000);
+        text = "Heads up: " + t + " starts at " + clock(p.time) + ".";
+      } else if (p.kind === "deadline") {
+        var eve = at(addDays(day, -1), 19, 0), morn = at(day, 7, 0);
+        var isTest = p.deadlineKind === "test";
+        if (eve.getTime() > now) { when = eve; text = isTest ? t + " is tomorrow. You've got this!" : t + " is due tomorrow."; }
+        else { when = morn; text = isTest ? t + " is today. You've got this!" : t + " is due today."; }
+      } else if (p.time) {
+        var ts = new Date(p.date + "T" + p.time + ":00");
+        when = new Date(ts.getTime() - 30 * 60000);
+        text = "Reminder: " + t + " at " + clock(p.time) + ".";
+      } else {
+        when = at(day, 8, 0);
+        text = "Reminder for today: " + t + ".";
+      }
+      if (!when || when.getTime() < now) return null;
+      return { at: when, text: text + "\nYour planner: " + plannerUrl(), title: t };
+    }
+    function nudgeWhen(d, long) {
+      var key = keyOf(d), day = shortDay(key);
+      var c = clock(hhmmOf(d));
+      if (long) return day + " at " + c;
+      return (/^(Today|Tomorrow)$/.test(day) ? day.toLowerCase() : day) + " at " + c;
+    }
+    function nudgeIcs(nudges, to) {
+      var now = new Date();
+      var stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
+      var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Zoe Planner//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+      nudges.forEach(function (n) {
+        var link = plannerUrl() + "#nudge=" + b64urlEncode(JSON.stringify({ v: 1, to: to, m: n.text }));
+        var end = new Date(n.at.getTime() + 5 * 60000);
+        L.push("BEGIN:VEVENT", "UID:nudge-" + uid() + "@zoe-planner", "DTSTAMP:" + stamp,
+          "DTSTART:" + icsStamp(n.at, true), "DTEND:" + icsStamp(end, true),
+          "SUMMARY:" + icsText("Text " + to + ": " + n.title),
+          "DESCRIPTION:" + icsText("Tap to text " + to + ":\n" + link),
+          "URL:" + link, "TRANSP:TRANSPARENT");
+        L.push.apply(L, alarm("PT0M", "Text " + to + ": " + n.title));
+        L.push("END:VEVENT");
+      });
+      L.push("END:VCALENDAR");
+      return L.map(icsFold).join("\r\n") + "\r\n";
+    }
+    function downloadIcs(ics, name) {
+      var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    }
+    function addNudges() {
+      var to = sendTo();
+      var nudges = lastSent.map(function (p) { return nudgeFor(p, to); }).filter(Boolean);
+      if (!nudges.length) return;
+      downloadIcs(nudgeIcs(nudges, to), "reminders-for-" + to.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + todayKey() + ".ics");
+      lastNudgeCount = nudges.length;
+      sendStage = "calendar";
+      render();
+    }
+
+    /* ---------- The follow-up page a Calendar reminder opens (#nudge=) ---------- */
+    function readNudge() {
+      try {
+        var p = JSON.parse(b64urlDecode((location.hash || "").slice("#nudge=".length)));
+        if (!p || p.v !== 1 || typeof p.m !== "string") return null;
+        return { to: typeof p.to === "string" ? p.to.slice(0, 40) : "Zoe", m: p.m.slice(0, 600) };
+      } catch (e) { return null; }
+    }
+    function renderNudge() {
+      var n = readNudge();
+      var html = '<header class="hero">' + orbHtml(true);
+      if (!n) {
+        return html + '<h1 class="hello">This reminder link is broken</h1><p class="hero-sub">Open the send page to write the text yourself.</p></header>' +
+          '<div class="sheet"><section class="section"><div class="panel-actions"><a class="btn btn-primary" href="#send">Open the send page</a></div></section></div>';
+      }
+      html += '<h1 class="hello">Time to text ' + esc(n.to) + "</h1>" +
+        '<p class="hero-sub">Check the message, then send it.</p></header>';
+      html += '<div class="sheet"><section class="section">' +
+        '<div class="field" style="margin-top:0"><label class="field-label" for="ndg-msg">Message</label>' +
+        '<textarea class="input" id="ndg-msg" rows="4">' + esc(n.m) + "</textarea></div>";
+      if (!sendNumber()) {
+        html += '<div class="field"><label class="field-label" for="snd-num">' + esc(n.to) + "'s phone number (optional)</label>" +
+          '<input class="input" id="snd-num" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="555 123 4567" />' +
+          '<p class="fine">Saves on this phone so Messages opens straight to ' + esc(n.to) + " next time.</p></div>";
+      }
+      html += '<div class="panel-actions"><button class="btn btn-primary" data-act="ndg-text">' + icon("send", 20, 2.4) + "Text " + esc(n.to) + "</button>" +
+        '<button class="btn btn-soft" data-act="ndg-copy">Copy the message</button></div>' +
+        '<p class="fine" style="margin-top:22px"><a href="#send">Send a new reminder</a></p>' +
+        "</section></div>";
       return html;
     }
+
     function updateSendPreview() {
       var input = document.getElementById("snd-input"), prev = document.getElementById("snd-preview");
       if (!input || !prev) return;
@@ -1754,22 +1914,39 @@
     }
     function sendNow() {
       if (!sendQueue.length) return;
-      var from = (document.getElementById("snd-from").value || "").trim();
-      var to = (document.getElementById("snd-to").value || "").trim() || "Zoe";
+      var from = readStore(SENDER_KEY) || "";
+      var to = sendTo();
       var msg = (document.getElementById("snd-msg").value || "").trim();
       var payload = { v: 1, id: uid(), f: from, m: msg, items: sendQueue.map(packItem) };
-      var url = location.origin + location.pathname + "#add=" + b64urlEncode(JSON.stringify(payload));
-      var lead = (from ? from + " sent you " : "You got ") + (sendQueue.length === 1 ? "a reminder: " + sendQueue[0].title : sendQueue.length + " reminders") + ".";
-      var text = lead + (msg ? " " + msg : "") + " Tap to add " + (sendQueue.length === 1 ? "it" : "them") + " to your planner:";
-      function sent() { sendQueue = []; sendLink = ""; toast("Sent."); render(); }
-      if (navigator.share) {
-        navigator.share({ title: "Planner reminder", text: text, url: url }).then(sent).catch(function () {});
+      var url = plannerUrl() + "#add=" + b64urlEncode(JSON.stringify(payload));
+      var lead = sendQueue.length === 1 ? "Reminder: " + sendQueue[0].title + " (" + describeWhen(sendQueue[0]) + ")." : "I added " + sendQueue.length + " things to your planner.";
+      var text = lead + (msg ? " " + msg : "") + "\nTap to add " + (sendQueue.length === 1 ? "it" : "them") + ": " + url;
+      lastSent = sendQueue.slice();
+      sendQueue = [];
+      var num = sendNumber();
+      if (num) {
+        sendLink = "";
+        sendStage = "sent";
+        render();
+        location.href = smsUrl(num, text);
         return;
       }
-      sendLink = text + " " + url;
-      try { navigator.clipboard.writeText(sendLink); } catch (e) {}
+      if (navigator.share) {
+        navigator.share({ text: text }).then(function () { sendLink = ""; sendStage = "sent"; render(); })
+          .catch(function () { sendQueue = lastSent.slice(); render(); });
+        return;
+      }
+      sendLink = text;
+      try { navigator.clipboard.writeText(text); } catch (e) {}
+      sendStage = "sent";
       render();
       var box = document.getElementById("snd-link"); if (box) box.select();
+    }
+    function describeWhen(p) {
+      var d = shortDay(p.date);
+      if (p.kind === "event") return d + ", " + clock(p.time) + "–" + clock(p.endTime);
+      if (p.kind === "deadline") return (p.deadlineKind === "test" ? "" : "due ") + d;
+      return p.time ? d + ", " + clock(p.time) : d;
     }
 
     /* ================= Phone alerts through Calendar =================
@@ -1926,6 +2103,19 @@
         case "cal-dismiss": { var s2 = calState(); s2.dismissed = true; saveCal(s2); render(); break; }
         case "snd-remove": sendQueue.splice(+el.getAttribute("data-i"), 1); sendLink = ""; render(); break;
         case "snd-send": sendNow(); break;
+        case "snd-remind": writeStore(SEND_REMIND_KEY, remindMe() ? "off" : "on"); render(); break;
+        case "snd-nudges": addNudges(); break;
+        case "snd-again": sendStage = null; sendLink = ""; lastSent = []; render(); break;
+        case "ndg-text": {
+          var body = document.getElementById("ndg-msg").value;
+          location.href = smsUrl(sendNumber(), body);
+          break;
+        }
+        case "ndg-copy": {
+          var txt = document.getElementById("ndg-msg").value;
+          try { navigator.clipboard.writeText(txt); toast("Copied. Paste it into a text."); } catch (e) { document.getElementById("ndg-msg").select(); }
+          break;
+        }
         case "snd-exit": ev.preventDefault(); location.hash = ""; break;
       }
     });
@@ -1933,16 +2123,18 @@
       var id = ev.target && ev.target.id;
       if (id === "snd-input") updateSendPreview();
       if (id === "snd-from") writeStore(SENDER_KEY, ev.target.value.trim());
+      if (id === "snd-num") writeStore(SEND_NUM_KEY, ev.target.value.trim());
       if (id === "snd-to") {
         writeStore(SEND_TO_KEY, ev.target.value.trim());
         var t = ev.target.value.trim() || "Zoe";
         var hdr = document.querySelector(".hello"); if (hdr) hdr.textContent = "Send " + t + " a reminder";
+        var go = document.querySelector("[data-act=snd-send]"); if (go) go.lastChild.textContent = "Text it to " + t;
       }
     });
     document.addEventListener("submit", function (ev) {
       if (ev.target && ev.target.id === "snd-form") { ev.preventDefault(); queueSend(); }
     });
-    window.addEventListener("hashchange", function () { checkIncoming(); render(); });
+    window.addEventListener("hashchange", function () { sendStage = null; checkIncoming(); window.scrollTo(0, 0); render(); });
     checkIncoming();
 
 
